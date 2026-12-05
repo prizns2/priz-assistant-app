@@ -320,6 +320,10 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
       <div class="regions" id="dt-regions" style="margin-top:10px"></div>
     </div>
     <div>
+      <div class="label">Листы</div>
+      <div class="regions" id="dt-sheets"></div>
+    </div>
+    <div>
       <div class="label">Одно нажатие — и в таблицах показаны только эти даты</div>
       <div class="presets" id="dt-presets"></div>
     </div>
@@ -683,7 +687,7 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
 
     if (S.region !== 'all' && !s.regions.some(r => r.key === S.region)) S.region = 'all';
     $('#sos-regions').innerHTML =
-      '<button class="reg" data-r="all" aria-pressed="' + (S.region === 'all') + '">Обе Рульки <em class="num">' + s.total + '</em></button>' +
+      '<button class="reg" data-r="all" aria-pressed="' + (S.region === 'all') + '">Все регионы <em class="num">' + s.total + '</em></button>' +
       s.regions.map(r => '<button class="reg' + (r.error ? ' err' : '') + '" data-r="' + r.key + '" aria-pressed="' + (S.region === r.key) + '">' + esc(r.name) + ' <em class="num">' + (r.error ? '!' : r.count) + '</em></button>').join('');
 
     const sel = S.region === 'all' ? null : s.regions.find(r => r.key === S.region);
@@ -695,7 +699,7 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
 
     $('#sos-pv').innerHTML =
       (errs.length ? '<div class="warnbox" style="margin-bottom:12px">' + errs.map(r => esc(r.name) + ': ' + esc(r.error)).join('<br>') + '</div>' : '') +
-      '<div class="preview"><div class="pv-top"><b>' + esc(sel ? sel.name : 'Обе Рульки') + '</b><span class="num">' + count + ' ' + plural(count, 'запись', 'записи', 'записей') + '</span></div>' +
+      '<div class="preview"><div class="pv-top"><b>' + esc(sel ? sel.name : 'Все регионы') + '</b><span class="num">' + count + ' ' + plural(count, 'запись', 'записи', 'записей') + '</span></div>' +
       (rows.length ? rows.map(x => '<div class="pv-row"><span class="tt">' + esc((sel ? '' : x.reg + ' · ') + x.tt) + '</span><span class="sum num">' + esc(x.time) + '</span><span class="fab">' + esc(x.problem) + '</span><span class="d num">' + esc(x.date) + '</span></div>').join('')
         : '<div class="empty">За этот период записей нет</div>') +
       '</div>' +
@@ -830,7 +834,7 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
   }
 
   /* ---------- ОТОБРАЖЕНИЕ ДАТ ---------- */
-  const D = { net: 'ft', region: 'all', tables: [], state: {}, results: null, busy: false, active: '', loaded: false };
+  const D = { net: 'ft', region: 'all', sheet: 'all', tables: [], state: {}, results: null, busy: false, active: '', loaded: false };
   const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
   const ru = s => s.split('-').reverse().join('.');
   const addD = (d, n) => { const x = new Date(d); x.setDate(x.getDate() + n); return x; };
@@ -846,6 +850,9 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
       ['month', 'Этот месяц', m1, mEnd], ['pmonth', 'Прошлый месяц', pm1, pm0]
     ].map(([id, name, a, b]) => ({id, name, from: iso(a), to: iso(b)}));
   }
+  // Листы с датами; у Рулек нет «Оцінка» и «Розподіл»
+  const DT_SHEETS = ['Категорія 1', 'Категорія 2', 'Оцінка', 'Розподіл', 'Камери SOS'];
+  const dtSheetList = () => D.net === 'r' ? DT_SHEETS.filter(x => x !== 'Оцінка' && x !== 'Розподіл') : DT_SHEETS;
   const dtKeys = () => D.region === 'all' ? D.tables.filter(x => x.net === D.net).map(x => x.key) : [D.region];
 
   /* Новый месяц: проверка дат и счётчики по операторам */
@@ -916,8 +923,10 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
     if (D.busy) return;
     const keys = dtKeys(); if (!keys.length) return;
     D.busy = true; D.active = id; D.results = null; renderDates(); haptic();
-    toast((body.reset ? 'Снимаю фильтр' : 'Показываю ' + what) + ' · ' + keys.length + ' ' + plural(keys.length, 'таблица', 'таблицы', 'таблиц') + '…');
+    toast((body.reset ? 'Снимаю фильтр' : 'Показываю ' + what) + (D.sheet !== 'all' ? ' · лист «' + D.sheet + '»' : '') + ' · ' + keys.length + ' ' + plural(keys.length, 'таблица', 'таблицы', 'таблиц') + '…');
     try {
+      const one = D.sheet !== 'all' && dtSheetList().includes(D.sheet);
+      if (one) { body = Object.assign({}, body, {sheets: [D.sheet]}); if (body.label) body.label += ' · ' + D.sheet; }
       const d = await api('datesApply', Object.assign({keys}, body));
       D.results = d.dates.results; D.state = d.dates.state || D.state; applyState(d); dtStore();
       const bad = D.results.filter(r => r.error).length;
@@ -933,6 +942,9 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
     $('#dt-regions').innerHTML = !D.loaded ? Array.from({length: 4}, (_, i) => '<span class="skel" style="width:' + (80 + i * 13) + 'px;height:36px"></span>').join('')
       : '<button class="reg" data-r="all" aria-pressed="' + (D.region === 'all') + '">' + (D.net === 'ft' ? 'Все ФТ' : 'Обе Рульки') + '</button>' +
         tabs.map(x => '<button class="reg" data-r="' + x.key + '" aria-pressed="' + (D.region === x.key) + '">' + esc(x.name) + '</button>').join('');
+    if (D.sheet !== 'all' && !dtSheetList().includes(D.sheet)) D.sheet = 'all';
+    $('#dt-sheets').innerHTML = '<button class="reg" data-s="all" aria-pressed="' + (D.sheet === 'all') + '">Все листы</button>' +
+      dtSheetList().map(x => '<button class="reg" data-s="' + esc(x) + '" aria-pressed="' + (D.sheet === x) + '">' + esc(x) + '</button>').join('');
     $('#dt-presets').innerHTML = datePresets().map(p => '<button class="preset" data-p="' + p.id + '" aria-pressed="' + (D.active === p.id) + '"' + (D.busy || !D.loaded ? ' disabled' : '') + '>' +
       esc(p.name) + '<small>' + (p.from === p.to ? ru(p.from) : ru(p.from).slice(0, 5) + ' – ' + ru(p.to)) + '</small></button>').join('');
     $('#dt-months').innerHTML = AN_MONTH_LIST.map(m => '<button class="reg" data-m="' + m + '" aria-pressed="' + (D.active === 'm' + m) + '"' + (D.busy || !D.loaded ? ' disabled' : '') + '>' + monthLabel(m) + '</button>').join('');
@@ -952,6 +964,7 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
 
   $('#dt-net').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; D.net = b.dataset.n; D.region = 'all'; D.results = null; haptic(); renderDates(); });
   $('#dt-regions').addEventListener('click', e => { const b = e.target.closest('.reg'); if (!b) return; D.region = b.dataset.r; D.results = null; haptic(); renderDates(); });
+  $('#dt-sheets').addEventListener('click', e => { const b = e.target.closest('.reg'); if (!b) return; D.sheet = b.dataset.s; D.active = ''; D.results = null; haptic(); renderDates(); });
   $('#dt-presets').addEventListener('click', e => {
     const b = e.target.closest('[data-p]'); if (!b) return;
     const p = datePresets().find(x => x.id === b.dataset.p);
