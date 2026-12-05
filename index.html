@@ -851,8 +851,9 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
     ].map(([id, name, a, b]) => ({id, name, from: iso(a), to: iso(b)}));
   }
   // Листы с датами; у Рулек нет «Оцінка» и «Розподіл»
-  const DT_SHEETS = ['Категорія 1', 'Категорія 2', 'Оцінка', 'Розподіл', 'Камери SOS'];
-  const dtSheetList = () => D.net === 'r' ? DT_SHEETS.filter(x => x !== 'Оцінка' && x !== 'Розподіл') : DT_SHEETS;
+  const DT_SHEETS = ['Категорія 1', 'Категорія 2', 'Надзвичайні події', 'Оцінка', 'Перевірка оцінок', 'Розподіл', 'Камери SOS', 'Звернення до відеооператорів'];
+  const DT_NO_RULKA = ['Оцінка', 'Перевірка оцінок', 'Розподіл'];
+  const dtSheetList = () => D.net === 'r' ? DT_SHEETS.filter(x => !DT_NO_RULKA.includes(x)) : DT_SHEETS;
   const dtKeys = () => D.region === 'all' ? D.tables.filter(x => x.net === D.net).map(x => x.key) : [D.region];
 
   /* Новый месяц: проверка дат и счётчики по операторам */
