@@ -1372,7 +1372,7 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
       const items = Object.values(b.items), ready = items.filter(i => i.preparedId);
       const done = ready.filter(i => i.sent).length, rest = ready.length - done, frac = ready.length ? done / ready.length : 0;
       const title = ({sos: 'Камеры SOS', an: 'Аналитика', remind: 'Напоминание регионам'}[kind] || 'Чеки') + ' · ' + b.period.label;
-      const hint = {sos: 'Viber — кнопка «📤 Viber», Днепр/Полтава/Сумы — кнопка «→ Telegram». Или «Отправить» и выбери группу.', an: 'Нажми «Отправить» и выбери чат директора.', remind: 'Нажми «Отправить» и выбери общую группу регионов.'}[kind] || 'Нажми «Отправить» и выбери группу региона.';
+      const hint = {sos: 'Viber — кнопка «📤 Viber». Днепр, Полтава, Сумы — «Отправить» и выбери группу «Камеры SOS».', an: 'Нажми «Отправить» и выбери чат директора.', remind: 'Нажми «Отправить» и выбери общую группу регионов.'}[kind] || 'Нажми «Отправить» и выбери группу региона.';
       const group = (net, label) => {
         const g = items.filter(i => i.net === net); if (!g.length) return '';
         const r = g.filter(i => i.preparedId);
@@ -1382,8 +1382,7 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
           '<circle class="bgc" cx="50" cy="50" r="40"/><circle class="fg" cx="50" cy="50" r="40" stroke-dasharray="' + C + '" stroke-dashoffset="' + (C * (1 - frac)).toFixed(1) + '" transform="rotate(-90 50 50)"/>' +
           '<text x="50" y="57" text-anchor="middle">' + done + '/' + ready.length + '</text></svg>' +
           '<div><b>' + esc(title) + '</b><p>' + (rest ? 'Осталось ' + rest + '. ' + hint : 'Всё отправлено.') + '</p></div></div>' +
-        (kind === 'sos' ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px"><button class="btn2" id="sos-viber"' + (state.viberBusy ? ' disabled' : '') + '>📤 Viber · 8 групп</button>' +
-          '<button class="btn2" id="sos-tg"' + (state.tgBusy ? ' disabled' : '') + '>' + (state.tgBusy ? 'Отправляю…' : 'Днепр, Полтава, Сумы → Telegram') + '</button></div>' : '') +
+        (kind === 'sos' ? '<div style="display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 4px"><button class="btn2" id="sos-viber"' + (state.viberBusy ? ' disabled' : '') + '>📤 Viber · 8 групп</button></div>' : '') +
         '<div class="queue">' + (kind === 'remind' ? group('all', 'Сообщение') : kind === 'sos' ? group('sos', 'Регионы') : kind === 'an' ? group('an', 'Документы') : group('ft', NETS.ft) + group('r', NETS.r)) + '</div>';
     };
     $('#send-body').innerHTML =
@@ -1394,7 +1393,7 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
       '</div>';
   }
 
-  /* Камеры SOS: Viber (страница в браузере) и Telegram-группы Днепр/Полтава/Сумы (шлёт бот) */
+  /* Камеры SOS: Viber — страница в браузере (Днепр, Полтава, Сумы — как раньше, через «Отправить») */
   document.addEventListener('click', async e => {
     if (e.target.closest('#sos-viber') && !state.viberBusy) {
       state.viberBusy = true; renderSend(); haptic();
@@ -1403,16 +1402,6 @@ button:focus-visible{outline:2px solid var(--orchid);outline-offset:2px}
         if (tg && tg.openLink) tg.openLink(d.url); else window.open(d.url, '_blank');
       } catch (err) { haptic('err'); toast(err.message); }
       state.viberBusy = false; renderSend();
-    }
-    if (e.target.closest('#sos-tg') && !state.tgBusy) {
-      state.tgBusy = true; renderSend(); haptic();
-      try {
-        const d = await api('sosToGroups'); applyState(d); saveLocal();
-        const okN = (d.tgSent || []).length, miss = d.tgMiss || [];
-        toast((okN ? 'Отправлено: ' + d.tgSent.join(', ') : 'Ничего не отправлено') + (miss.length ? '. ' + miss.join('; ') : ''));
-        haptic(miss.length ? 'err' : 'ok');
-      } catch (err) { haptic('err'); toast(err.message); }
-      state.tgBusy = false; renderSend();
     }
   });
 
