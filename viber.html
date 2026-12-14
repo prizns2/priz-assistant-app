@@ -80,7 +80,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
       else {
         acts = (share ? '<button class="main" data-share="' + gi + '">Поделиться в Viber</button>' : '') +
           (withFile.length ? '<button class="sec" data-dl="' + gi + '">Скачать</button>' : '') +
-          (items.some(i => i.empty) ? '<button class="sec" data-copy="' + gi + '">Копировать текст</button>' : '');
+          '<button class="sec" data-copy="' + gi + '">Копировать текст</button>';
       }
       return '<div class="card' + (d[g.group] ? ' done' : '') + '"><div class="head"><b>' + esc(g.group) + '</b></div>' + rows +
         '<div class="acts">' + acts + '<label><input type="checkbox" data-done="' + gi + '"' + (d[g.group] ? ' checked' : '') + '>отправлено</label></div></div>';
@@ -89,7 +89,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
     $('#sub').textContent = 'Период ' + data.period + ' · осталось групп: ' + left;
     $('#note').innerHTML = share
       ? 'На телефоне: «Поделиться в Viber» → Viber → выбери группу. Отметка «отправлено» ставится сама.'
-      : 'На ноутбуке: «Скачать» → перетащи файл в нужную группу Viber и поставь отметку «отправлено».';
+      : 'На ноутбуке: «Скачать» — скачает файл и скопирует текст. В Viber перетащи файл в группу, вставь текст (Ctrl+V) и поставь отметку «отправлено».';
   }
 
   async function loadFiles() {
@@ -123,10 +123,16 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
         setDone(g.group, true); render(); toast('Готово: ' + g.group);
       } catch (err) { if (err && err.name !== 'AbortError') toast('Не получилось: ' + err.message); }
     }
-    if (dl) { const g = data.groups[+dl.dataset.dl]; groupFiles(g).forEach((f, i) => setTimeout(() => download(f), i * 600)); }
+    if (dl) {
+      const g = data.groups[+dl.dataset.dl];
+      let copied = false;
+      try { await navigator.clipboard.writeText(groupText(g)); copied = true; } catch (err) {}
+      groupFiles(g).forEach((f, i) => setTimeout(() => download(f), i * 600));
+      toast(copied ? 'Файл скачан, текст скопирован — в Viber перетащи файл и вставь текст (Ctrl+V)' : 'Файл скачан');
+    }
     if (cp) {
-      const g = data.groups[+cp.dataset.copy], t = g.items.filter(i => i.empty).map(i => i.text).join('\n\n');
-      try { await navigator.clipboard.writeText(t); toast('Текст скопирован'); } catch (err) { toast('Не удалось скопировать'); }
+      const g = data.groups[+cp.dataset.copy];
+      try { await navigator.clipboard.writeText(groupText(g)); toast('Текст скопирован — вставь в Viber (Ctrl+V)'); } catch (err) { toast('Не удалось скопировать'); }
     }
   });
   document.addEventListener('change', e => {
