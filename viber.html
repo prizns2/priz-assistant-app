@@ -53,7 +53,13 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
   const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
   let data = null, files = {}, doneKey = '';
   const done = () => { try { return JSON.parse(localStorage.getItem(doneKey) || '{}'); } catch (e) { return {}; } };
-  const setDone = (g, v) => { try { const d = done(); if (v) d[g] = 1; else delete d[g]; localStorage.setItem(doneKey, JSON.stringify(d)); } catch (e) {} };
+  const setLocal = (g, v) => { try { const d = done(); if (v) d[g] = 1; else delete d[g]; localStorage.setItem(doneKey, JSON.stringify(d)); } catch (e) {} };
+  // отметка «отправлено» → бот удаляет эти файлы из чата Telegram (Telegram позволяет только 48 ч)
+  const syncDone = (g, v, quiet) => call({op: 'done', group: g, done: !!v}).then(r => {
+    const grp = data.groups.find(x => x.group === g); if (grp) grp.items.forEach(i => i.done = !!v);
+    if (v && !quiet) toast(r.removed ? 'Удалено из Telegram: ' + r.removed : (r.kept ? 'Telegram не дал удалить (прошло больше 48 ч)' : 'Отмечено'));
+  }).catch(err => { if (!quiet) toast('Не удалось удалить из Telegram: ' + err.message); });
+  const setDone = (g, v) => { setLocal(g, v); syncDone(g, v); };
 
   async function call(q) {
     const res = await fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({viber: Object.assign({t: token}, q)})});
@@ -88,8 +94,8 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
     const left = data.groups.filter(g => g.items.length && !d[g.group]).length;
     $('#sub').textContent = 'Период ' + data.period + ' · осталось групп: ' + left;
     $('#note').innerHTML = share
-      ? 'На телефоне: «Поделиться в Viber» → Viber → выбери группу. Отметка «отправлено» ставится сама.'
-      : 'На ноутбуке: «Скачать» — скачает файл и скопирует текст. В Viber перетащи файл в группу, вставь текст (Ctrl+V) и поставь отметку «отправлено».';
+      ? 'На телефоне: «Поделиться в Viber» → Viber → выбери группу. Отметка «отправлено» ставится сама, файлы убираются из Telegram.'
+      : 'На ноутбуке: «Скачать» — скачает файл и скопирует текст. В Viber перетащи файл в группу, вставь текст (Ctrl+V) и поставь отметку «отправлено» — файлы уберутся из Telegram.';
   }
 
   async function loadFiles() {
@@ -140,13 +146,21 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
     setDone(data.groups[+c.dataset.done].group, c.checked); render();
   });
   $('#dl-all').onclick = () => { let n = 0; data.groups.forEach(g => groupFiles(g).forEach(f => setTimeout(() => download(f), (n++) * 600))); };
-  $('#reset').onclick = () => { try { localStorage.removeItem(doneKey); } catch (e) {} render(); };
+  $('#reset').onclick = () => { const d = done(); try { localStorage.removeItem(doneKey); } catch (e) {} Object.keys(d).forEach(g => syncDone(g, false, true)); render(); };
 
   (async () => {
     if (!token) { $('#sub').innerHTML = '<span class="err">Открой эту страницу кнопкой «📤 Viber» в боте.</span>'; return; }
     try {
       data = await call({op: 'list'});
       doneKey = 'sosviber:' + data.period;
+      // синхронизация: отмечено на сервере → отметить здесь; отмечено здесь, но не на сервере → отправить (удалит из чата)
+      const d0 = done();
+      data.groups.forEach(g => {
+        if (!g.items.length) return;
+        const srv = g.items.every(i => i.done);
+        if (srv && !d0[g.group]) setLocal(g.group, true);
+        else if (!srv && d0[g.group]) syncDone(g.group, true, true);
+      });
       $('#bar').hidden = false; render(); loadFiles();
     } catch (err) { $('#sub').innerHTML = '<span class="err">' + esc(err.message) + '</span>'; }
   })();
