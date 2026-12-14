@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>Камеры SOS → Viber</title>
+<style>
+:root{color-scheme:dark;--bg:#09080F;--surface:#13111C;--surface-2:#1B1828;--surface-3:#242036;--line:rgba(236,230,255,.08);--line-2:rgba(236,230,255,.14);
+--text:#F3F0FB;--muted:#9C95B5;--violet:#8B5CF6;--orchid:#D66BF0;--ok:#46D39A;--bad:#FF6680;--viber:#7360F2}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font:15px/1.45 "Manrope",system-ui,-apple-system,"Segoe UI",sans-serif;padding:18px 14px 40px;max-width:640px;margin:0 auto}
+h1{font-size:20px;font-weight:800}
+.sub{color:var(--muted);margin:4px 0 14px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+button{font:inherit;color:inherit;border:0;cursor:pointer;border-radius:12px;padding:10px 14px;font-weight:700}
+.main{background:var(--viber)}
+.sec{background:var(--surface-3);border:1px solid var(--line-2)}
+button:disabled{opacity:.45;cursor:default}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:14px;margin-bottom:10px}
+.card.done{opacity:.55}
+.head{display:flex;align-items:center;gap:10px;justify-content:space-between}
+.head b{font-size:16px}
+.item{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-top:6px}
+.item .n{color:var(--text)}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px;align-items:center}
+label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:13px;margin-left:auto;cursor:pointer}
+input[type=checkbox]{width:18px;height:18px;accent-color:var(--ok)}
+.err{color:var(--bad)}
+.ok{color:var(--ok)}
+.note{color:var(--muted);font-size:13px;margin-top:14px}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--surface-3);border:1px solid var(--line-2);padding:10px 14px;border-radius:12px;font-size:13px;opacity:0;transition:opacity .2s;max-width:90%}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+<h1>Камеры SOS → Viber</h1>
+<div class="sub" id="sub">Загружаю…</div>
+<div class="bar" id="bar" hidden>
+  <button class="sec" id="dl-all">Скачать всё</button>
+  <button class="sec" id="reset">Снять отметки</button>
+</div>
+<div id="list"></div>
+<div class="note" id="note"></div>
+<div id="toast"></div>
+<script>
+(() => {
+  const API_URL = 'https://script.google.com/macros/s/AKfycbwVWSCa8D8zIjBFtiqQ062WFMTqhgy6GlSZTxRsLvl2dWz0tSr7KJoRv0-3xAuVV1Qn/exec';
+  const token = new URLSearchParams(location.search).get('t') || '';
+  const $ = s => document.querySelector(s);
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const toast = t => { const el = $('#toast'); el.textContent = t; el.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(() => el.classList.remove('on'), 3500); };
+  const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+  let data = null, files = {}, doneKey = '';
+  const done = () => { try { return JSON.parse(localStorage.getItem(doneKey) || '{}'); } catch (e) { return {}; } };
+  const setDone = (g, v) => { try { const d = done(); if (v) d[g] = 1; else delete d[g]; localStorage.setItem(doneKey, JSON.stringify(d)); } catch (e) {} };
+
+  async function call(q) {
+    const res = await fetch(API_URL, {method: 'POST', headers: {'Content-Type': 'text/plain;charset=utf-8'}, body: JSON.stringify({viber: Object.assign({t: token}, q)})});
+    const j = JSON.parse(await res.text());
+    if (!j.ok) throw new Error(j.error || 'Ошибка');
+    return j.data;
+  }
+  const canShareFiles = () => {
+    try { return !!(navigator.canShare && navigator.canShare({files: [new File(['x'], 'x.xlsx', {type: XLSX})]})); } catch (e) { return false; }
+  };
+
+  function render() {
+    const d = done(), share = canShareFiles();
+    $('#list').innerHTML = data.groups.map((g, gi) => {
+      const items = g.items, withFile = items.filter(i => !i.empty && !i.error);
+      const ready = withFile.every(i => files[i.key] && files[i.key].file);
+      const failed = withFile.some(i => files[i.key] && files[i.key].err);
+      const rows = items.map(i => '<div class="item"><span>' + esc(i.name) + '</span><span class="n">' +
+        (i.error ? '<span class="err">ошибка</span>' : i.empty ? 'нет записей' : i.count + ' зап.') + '</span></div>').join('');
+      let acts = '';
+      if (!items.length) acts = '<span class="note">Нет отчёта для этой группы</span>';
+      else if (failed) acts = '<span class="err">Не удалось подготовить файл — обнови страницу</span>';
+      else if (!ready) acts = '<span class="note">Готовлю файл…</span>';
+      else {
+        acts = (share ? '<button class="main" data-share="' + gi + '">Поделиться в Viber</button>' : '') +
+          (withFile.length ? '<button class="sec" data-dl="' + gi + '">Скачать</button>' : '') +
+          (items.some(i => i.empty) ? '<button class="sec" data-copy="' + gi + '">Копировать текст</button>' : '');
+      }
+      return '<div class="card' + (d[g.group] ? ' done' : '') + '"><div class="head"><b>' + esc(g.group) + '</b></div>' + rows +
+        '<div class="acts">' + acts + '<label><input type="checkbox" data-done="' + gi + '"' + (d[g.group] ? ' checked' : '') + '>отправлено</label></div></div>';
+    }).join('');
+    const left = data.groups.filter(g => g.items.length && !d[g.group]).length;
+    $('#sub').textContent = 'Период ' + data.period + ' · осталось групп: ' + left;
+    $('#note').innerHTML = share
+      ? 'На телефоне: «Поделиться в Viber» → Viber → выбери группу. Отметка «отправлено» ставится сама.'
+      : 'На ноутбуке: «Скачать» → перетащи файл в нужную группу Viber и поставь отметку «отправлено».';
+  }
+
+  async function loadFiles() {
+    const keys = data.groups.flatMap(g => g.items).filter(i => !i.empty && !i.error).map(i => i.key);
+    for (let i = 0; i < keys.length; i += 3) {
+      await Promise.all(keys.slice(i, i + 3).map(async k => {
+        try {
+          const f = await call({op: 'file', key: k});
+          const bin = atob(f.b64), arr = new Uint8Array(bin.length);
+          for (let j = 0; j < bin.length; j++) arr[j] = bin.charCodeAt(j);
+          files[k] = {file: new File([arr], f.name, {type: XLSX})};
+        } catch (e) { files[k] = {err: e.message}; }
+      }));
+      render();
+    }
+  }
+
+  const groupFiles = g => g.items.filter(i => files[i.key] && files[i.key].file).map(i => files[i.key].file);
+  const groupText = g => g.items.map(i => i.empty ? i.text : i.caption).filter(Boolean).join('\n\n');
+  function download(file) {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(file); a.download = file.name;
+    document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 1500);
+  }
+
+  document.addEventListener('click', async e => {
+    const s = e.target.closest('[data-share]'), dl = e.target.closest('[data-dl]'), cp = e.target.closest('[data-copy]');
+    if (s) {
+      const g = data.groups[+s.dataset.share], fl = groupFiles(g);
+      try {
+        await navigator.share(fl.length ? {files: fl, text: groupText(g)} : {text: groupText(g)});
+        setDone(g.group, true); render(); toast('Готово: ' + g.group);
+      } catch (err) { if (err && err.name !== 'AbortError') toast('Не получилось: ' + err.message); }
+    }
+    if (dl) { const g = data.groups[+dl.dataset.dl]; groupFiles(g).forEach((f, i) => setTimeout(() => download(f), i * 600)); }
+    if (cp) {
+      const g = data.groups[+cp.dataset.copy], t = g.items.filter(i => i.empty).map(i => i.text).join('\n\n');
+      try { await navigator.clipboard.writeText(t); toast('Текст скопирован'); } catch (err) { toast('Не удалось скопировать'); }
+    }
+  });
+  document.addEventListener('change', e => {
+    const c = e.target.closest('[data-done]'); if (!c) return;
+    setDone(data.groups[+c.dataset.done].group, c.checked); render();
+  });
+  $('#dl-all').onclick = () => { let n = 0; data.groups.forEach(g => groupFiles(g).forEach(f => setTimeout(() => download(f), (n++) * 600))); };
+  $('#reset').onclick = () => { try { localStorage.removeItem(doneKey); } catch (e) {} render(); };
+
+  (async () => {
+    if (!token) { $('#sub').innerHTML = '<span class="err">Открой эту страницу кнопкой «📤 Viber» в боте.</span>'; return; }
+    try {
+      data = await call({op: 'list'});
+      doneKey = 'sosviber:' + data.period;
+      $('#bar').hidden = false; render(); loadFiles();
+    } catch (err) { $('#sub').innerHTML = '<span class="err">' + esc(err.message) + '</span>'; }
+  })();
+})();
+</script>
+</body>
+</html>
